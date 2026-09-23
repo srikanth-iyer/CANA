@@ -75,8 +75,6 @@ def plot_schemata(n, plotTS=True):
     x, y = 0.0, 0.0
     #
     for out, pis in zip([1, 0], [pi1s, pi0s]):
-        # Sort the prime-implicant set so rendered rows have a canonical,
-        # reproducible order (set iteration order is randomized per process).
         for pi in sorted(pis):
             x = 0.0
             xticks = []

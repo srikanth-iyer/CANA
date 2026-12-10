@@ -30,7 +30,7 @@ without listing the primes, is not part of DenseQMC and was written for CANA.
 For the mean, two roundings are available. The default reproduces the value of the prime-implicant
 computation in :meth:`~cana.boolean_node.BooleanNode.input_redundancy` bit for bit: each
 entry mean is rounded to a float, then the means are summed with :func:`math.fsum`. With
-``exact=True`` the sum is done in integers instead and rounded once, giving the float
+``exact_sum=True`` the sum is done in integers instead and rounded once, giving the float
 nearest to the exact rational :math:`k_r`. The two differ, in the last digit, for a few
 percent of random rules.
 """
@@ -280,7 +280,7 @@ def input_redundancy_counts(outputs, allow_large_k=False):
     return _counts(rules, k)
 
 
-def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False, allow_large_k=False):
+def input_redundancy_batch(outputs, operator=mean, norm=True, exact_sum=False, allow_large_k=False):
     """Input redundancy :math:`k_r` of many rules with the same number of inputs.
 
     Gives the same values as :meth:`~cana.boolean_node.BooleanNode.input_redundancy`.
@@ -292,9 +292,9 @@ def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False, allow
         operator (function) : How the ``#`` counts of the primes covering an entry are
             combined: ``statistics.mean`` (default), ``min`` or ``max``.
         norm (bool) : Divide by ``k``, as in :meth:`~cana.boolean_node.BooleanNode.input_redundancy`.
-        exact (bool) : With the mean, return the float nearest to the exact rational
-            :math:`k_r`, instead of the value of the prime-implicant computation, which can
-            differ in the last digit. With ``min`` and ``max`` the value is always exact.
+        exact_sum (bool) : With the mean, sum the entry means as exact fractions and round
+            once, returning the float nearest to the exact rational :math:`k_r`, instead of the
+            value of the prime-implicant computation, which can differ in the last digit. With ``min`` and ``max`` the value is always exact.
         allow_large_k (bool) : Run even when ``k > AUTO_MAX_K``; otherwise raise
             ``ValueError``. Memory grows as ``3**k`` (about 0.7 GB per rule at ``k = 16``).
 
@@ -310,7 +310,7 @@ def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False, allow
     if operator is not mean:
         raise ValueError("operator must be statistics.mean, min or max.")
     count, total = _counts(rules, k)
-    if exact:
+    if exact_sum:
         fractions = [_exact_fraction(c, t, k) for c, t in zip(count, total)]
         return np.array([num / (den * k if norm else den) for num, den in fractions])
     k_r = np.array(_finish_rounded(count, total, k))

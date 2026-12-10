@@ -120,8 +120,8 @@ STRUCTURED = structured_rules()
 def test_random_rules(k, n):
     rules = random_rules(k, n, seed=k)
     count, total = fr.input_redundancy_counts(rules)
-    exact = fr.input_redundancy_batch(rules, norm=False, exact=True)
-    exact_norm = fr.input_redundancy_batch(rules, norm=True, exact=True)
+    exact = fr.input_redundancy_batch(rules, norm=False, exact_sum=True)
+    exact_norm = fr.input_redundancy_batch(rules, norm=True, exact_sum=True)
     rounded = fr.input_redundancy_batch(rules, norm=False)
     rounded_norm = fr.input_redundancy_batch(rules, norm=True)
     for r, rule in enumerate(rules):
@@ -146,7 +146,7 @@ def test_structured_rules(name, k, rule):
     count, total = fr.input_redundancy_counts(rule)
     ref_count, ref_total = reference_counts(rule)
     assert (count[0] == ref_count).all() and (total[0] == ref_total).all()
-    assert fr.input_redundancy_batch(rule, norm=False, exact=True)[0] == float(reference_exact(rule))
+    assert fr.input_redundancy_batch(rule, norm=False, exact_sum=True)[0] == float(reference_exact(rule))
     assert fr.input_redundancy_batch(rule, norm=False)[0] == reference_rounded(rule)
     for operator in (min, max):
         k_r = fr.input_redundancy_batch(rule, operator=operator, norm=False)[0]
@@ -155,14 +155,14 @@ def test_structured_rules(name, k, rule):
 
 def test_closed_forms():
     for k in range(1, 11):
-        assert fr.input_redundancy_batch([0] * 2**k, norm=False, exact=True)[0] == k
-        assert fr.input_redundancy_batch(lut(k, lambda x: sum(x) % 2), norm=False, exact=True)[0] == 0
+        assert fr.input_redundancy_batch([0] * 2**k, norm=False, exact_sum=True)[0] == k
+        assert fr.input_redundancy_batch(lut(k, lambda x: sum(x) % 2), norm=False, exact_sum=True)[0] == 0
 
 
 @pytest.mark.parametrize("k", [11, 12, 13])
 def test_larger_k(k):
     rules = random_rules(k, 2, seed=k)
-    exact = fr.input_redundancy_batch(rules, norm=False, exact=True)
+    exact = fr.input_redundancy_batch(rules, norm=False, exact_sum=True)
     rounded = fr.input_redundancy_batch(rules, norm=False)
     for r, rule in enumerate(rules):
         assert exact[r] == float(reference_exact(rule))
@@ -174,10 +174,10 @@ def test_larger_k(k):
 
 def test_exact_differs_from_rounded_only_in_last_place():
     rules = random_rules(8, 200, seed=0)
-    exact = fr.input_redundancy_batch(rules, norm=False, exact=True)
+    exact = fr.input_redundancy_batch(rules, norm=False, exact_sum=True)
     rounded = fr.input_redundancy_batch(rules, norm=False)
     differ = exact != rounded
-    assert differ.any()  # the reason exact=True exists
+    assert differ.any()  # the reason exact_sum=True exists
     assert (np.abs(exact - rounded) <= np.spacing(exact))[differ].all()
 
 
@@ -252,7 +252,7 @@ import numpy as np
 import cana.canalization.fast_redundancy as fr
 rules = np.random.default_rng(1).integers(0, 2, size=(30, 2**7))
 print(fr.input_redundancy_batch(rules, norm=False).tolist())
-print(fr.input_redundancy_batch(rules, norm=False, exact=True).tolist())
+print(fr.input_redundancy_batch(rules, norm=False, exact_sum=True).tolist())
 print(fr.input_redundancy_batch(rules, operator=max, norm=False).tolist())
 """
 

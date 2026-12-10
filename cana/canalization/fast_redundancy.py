@@ -218,7 +218,7 @@ def _exact_fraction(count, total, k):
 #
 # Public functions
 #
-def _as_rules(outputs):
+def _as_rules(outputs, allow_large_k=False):
     rules = np.asarray(outputs)
     if rules.ndim == 1:
         rules = rules[None, :]
@@ -227,11 +227,20 @@ def _as_rules(outputs):
     size = rules.shape[1]
     if size < 2 or size & (size - 1):
         raise ValueError("Each rule must have 2**k outputs with k >= 1, not %d." % size)
+    k = size.bit_length() - 1
+    if k > AUTO_MAX_K and not allow_large_k:
+        # About 16 bytes per grid cell per rule (counters and flags): ~230 MB at k = 15.
+        gb = 3**k * 16 / 1e9
+        raise ValueError(
+            "k = %d is above AUTO_MAX_K = %d: the 3**k grid needs about %.1f GB per rule. "
+            "Pass allow_large_k=True to run it anyway, or use BooleanNode.input_redundancy, "
+            "which falls back to the prime implicants or to sampling." % (k, AUTO_MAX_K, gb)
+        )
     if rules.dtype.kind in "US":
         rules = rules.astype(np.int64)
     if ((rules != 0) & (rules != 1)).any():
         raise ValueError("Outputs must all be 0 or 1.")
-    return rules.astype(np.uint8), size.bit_length() - 1
+    return rules.astype(np.uint8), k
 
 
 def _in_chunks(function, rules, k):
@@ -254,22 +263,24 @@ def _extremes(rules, k, largest):
     return _in_chunks(lambda r, k: _extremes_one_chunk(r, k, largest), rules, k)
 
 
-def input_redundancy_counts(outputs):
+def input_redundancy_counts(outputs, allow_large_k=False):
     """Number of prime implicants covering each LUT entry, and their total number of ``#``.
 
     Args:
         outputs (array_like) : ``(n, 2**k)`` array of 0/1 outputs, one rule per row, entry
             ``i`` being the output for the input state whose binary expansion (input 0 most
             significant) is ``i``. A single rule may be given as a 1-D array.
+        allow_large_k (bool) : Run even when ``k > AUTO_MAX_K``; otherwise raise
+            ``ValueError``. Memory grows as ``3**k`` (about 0.7 GB per rule at ``k = 16``).
 
     Returns:
         (tuple) : Two ``(n, 2**k)`` integer arrays, the prime counts and the ``#`` totals.
     """
-    rules, k = _as_rules(outputs)
+    rules, k = _as_rules(outputs, allow_large_k)
     return _counts(rules, k)
 
 
-def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False):
+def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False, allow_large_k=False):
     """Input redundancy :math:`k_r` of many rules with the same number of inputs.
 
     Gives the same values as :meth:`~cana.boolean_node.BooleanNode.input_redundancy`.
@@ -284,11 +295,13 @@ def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False):
         exact (bool) : With the mean, return the float nearest to the exact rational
             :math:`k_r`, instead of the value of the prime-implicant computation, which can
             differ in the last digit. With ``min`` and ``max`` the value is always exact.
+        allow_large_k (bool) : Run even when ``k > AUTO_MAX_K``; otherwise raise
+            ``ValueError``. Memory grows as ``3**k`` (about 0.7 GB per rule at ``k = 16``).
 
     Returns:
         (np.ndarray) : The :math:`k_r` values, as float64.
     """
-    rules, k = _as_rules(outputs)
+    rules, k = _as_rules(outputs, allow_large_k)
     if operator is min or operator is max:
         # Whole numbers per entry: the sum and the division by 2**k are exact.
         values = _extremes(rules, k, largest=operator is max)

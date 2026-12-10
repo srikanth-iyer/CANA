@@ -211,6 +211,13 @@ def test_input_checks():
         fr.input_redundancy_batch([0, 1], operator=np.mean)
 
 
+def test_large_k_refused_without_flag():
+    rule = np.zeros(2**16, dtype=np.uint8)  # k = 16; refused before any grid is built
+    for function in (fr.input_redundancy_counts, fr.input_redundancy_batch):
+        with pytest.raises(ValueError, match="allow_large_k"):
+            function(rule)
+
+
 def test_counter_dtype_bound():
     # The bound used to pick 16-bit counters, checked on the largest per-entry counts found.
     for k in range(1, 11):

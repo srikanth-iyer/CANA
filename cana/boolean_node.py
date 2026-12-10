@@ -816,7 +816,7 @@ class BooleanNode(object):
             Automatic sampling (``k > exact_k_max`` with ``exact_k_max >= 0``)
             emits a :class:`UserWarning`.
 
-            With ``statistics.mean``, ``min`` or ``max`` and at most
+            With ``statistics.mean``, ``min`` or ``max`` and 4 to
             :data:`~cana.canalization.fast_redundancy.AUTO_MAX_K` inputs, the full (not sampled)
             value is computed without listing the prime implicants, by
             :mod:`cana.canalization.fast_redundancy`. The result is the same, bit for bit.
@@ -870,8 +870,8 @@ class BooleanNode(object):
 
     def _use_grid(self):
         """Whether the grid of :mod:`cana.canalization.fast_redundancy` is used rather than
-        the prime implicants: for 1 <= k <= AUTO_MAX_K."""
-        return 1 <= self.k <= fast_redundancy.AUTO_MAX_K
+        the prime implicants: for 4 <= k <= AUTO_MAX_K. Below k = 4 the grid is not faster."""
+        return 4 <= self.k <= fast_redundancy.AUTO_MAX_K
 
     def _lut_array(self):
         return np.array(self.function.get_bit_lut().to_list(), dtype=np.uint8)

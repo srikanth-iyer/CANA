@@ -251,7 +251,8 @@ def test_boolean_node_mean(k):
         assert node.effective_connectivity(norm=False) == k - reference_rounded(rule)
         assert node.effective_connectivity(norm=False, exact_sum=True) == float(k - exact)
         assert node.effective_connectivity(norm=True, exact_sum=True) == float((k - exact) / k)
-        assert node._prime_implicants is None  # the fast path lists no prime implicants
+        # The grid (k >= 4) lists no prime implicants; below that the PI path is used.
+        assert (node._prime_implicants is None) == (k >= 4)
 
 
 @pytest.mark.parametrize("k", range(1, 11))
@@ -265,7 +266,7 @@ def test_boolean_node_min_max(k):
             assert node.input_redundancy(operator=operator, norm=False, exact_sum=True) == old
             assert node.effective_connectivity(operator=operator, norm=False) == k - old
             assert node.effective_connectivity(operator=operator, norm=True, exact_sum=True) == (k - old) / k
-        assert node._prime_implicants is None
+        assert (node._prime_implicants is None) == (k >= 4)
 
 
 def test_boolean_node_other_operators_unchanged():

@@ -121,10 +121,23 @@ def one_symbol_to_bit_lut(
 
 
 def bit_lut_to_one_symbol(bit_lut: BitLut) -> OneSymbolSchemata:
-    """Run Quine-McCluskey on ``bit_lut``; return one-symbol schemata."""
+    """Prime implicants of ``bit_lut`` as one-symbol schemata.
+
+    For ``1 <= k <= AUTO_MAX_K`` they are read off the grid of
+    :mod:`cana.canalization.fast_prime_implicants`; otherwise Quine-McCluskey
+    finds them. Both give the same schemata.
+    """
+    import numpy as np
+
     import cana.canalization.cboolean_canalization as cBCanalization
+    import cana.canalization.fast_prime_implicants as fast_prime_implicants
+    from cana.canalization.fast_redundancy import AUTO_MAX_K
 
     k = bit_lut.k
+    if 1 <= k <= AUTO_MAX_K:
+        packed = np.frombuffer(bit_lut.to_bytes(), dtype=np.uint8)
+        outputs = np.unpackbits(packed, bitorder="little")[: len(bit_lut)]
+        return fast_prime_implicants.prime_implicants(outputs)
     schemata = {}  # type: OneSymbolSchemata
     for output in sorted(set(bit_lut)):
         output_binstates = outputs_to_binstates_of_given_type(

@@ -27,6 +27,7 @@ import pandas as pd
 
 import cana.canalization.boolean_canalization as BCanalization
 import cana.canalization.cboolean_canalization as cBCanalization
+import cana.canalization.fast_prime_implicants as fast_prime_implicants
 from cana.canalization.canalizing_map import build_canalizing_map
 import cana.function_properties.bias as bias
 import cana.function_properties.redundancy as redundancy
@@ -627,9 +628,14 @@ class BooleanNode(object):
         _refuse_coverage_k(self.k, kind="pi_coverage")
         self.function.get_one_symbol_schemata()
         if self._pi_coverage is None:
-            self._pi_coverage = dict()
-            for output, piset in self._prime_implicants.items():
-                self._pi_coverage.update(cBCanalization.return_pi_coverage(piset))
+            if self.k >= 1:
+                self._pi_coverage = fast_prime_implicants.pi_coverage(
+                    self._prime_implicants, self.k
+                )
+            else:
+                self._pi_coverage = dict()
+                for output, piset in self._prime_implicants.items():
+                    self._pi_coverage.update(cBCanalization.return_pi_coverage(piset))
 
             # make sure every inputstate was covered by at least one prime implicant
             assert len(self._pi_coverage) == 2**self.k

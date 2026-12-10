@@ -114,8 +114,8 @@ STRUCTURED = structured_rules()
 def test_random_rules(k, n):
     rules = random_rules(k, n, seed=k)
     count, total = fr.input_redundancy_counts(rules)
-    exact = fr.input_redundancy_batch(rules, norm=False, exact=True)
-    exact_norm = fr.input_redundancy_batch(rules, norm=True, exact=True)
+    exact = fr.input_redundancy_batch(rules, norm=False, exact_sum=True)
+    exact_norm = fr.input_redundancy_batch(rules, norm=True, exact_sum=True)
     rounded = fr.input_redundancy_batch(rules, norm=False)
     rounded_norm = fr.input_redundancy_batch(rules, norm=True)
     for r, rule in enumerate(rules):
@@ -140,7 +140,7 @@ def test_structured_rules(name, k, rule):
     count, total = fr.input_redundancy_counts(rule)
     ref_count, ref_total = reference_counts(rule)
     assert (count[0] == ref_count).all() and (total[0] == ref_total).all()
-    assert fr.input_redundancy_batch(rule, norm=False, exact=True)[0] == float(reference_exact(rule))
+    assert fr.input_redundancy_batch(rule, norm=False, exact_sum=True)[0] == float(reference_exact(rule))
     assert fr.input_redundancy_batch(rule, norm=False)[0] == reference_rounded(rule)
     for operator in (min, max):
         k_r = fr.input_redundancy_batch(rule, operator=operator, norm=False)[0]
@@ -149,14 +149,14 @@ def test_structured_rules(name, k, rule):
 
 def test_closed_forms():
     for k in range(1, 11):
-        assert fr.input_redundancy_batch([0] * 2**k, norm=False, exact=True)[0] == k
-        assert fr.input_redundancy_batch(lut(k, lambda x: sum(x) % 2), norm=False, exact=True)[0] == 0
+        assert fr.input_redundancy_batch([0] * 2**k, norm=False, exact_sum=True)[0] == k
+        assert fr.input_redundancy_batch(lut(k, lambda x: sum(x) % 2), norm=False, exact_sum=True)[0] == 0
 
 
 @pytest.mark.parametrize("k", [11, 12, 13])
 def test_larger_k(k):
     rules = random_rules(k, 2, seed=k)
-    exact = fr.input_redundancy_batch(rules, norm=False, exact=True)
+    exact = fr.input_redundancy_batch(rules, norm=False, exact_sum=True)
     rounded = fr.input_redundancy_batch(rules, norm=False)
     for r, rule in enumerate(rules):
         assert exact[r] == float(reference_exact(rule))
@@ -168,10 +168,10 @@ def test_larger_k(k):
 
 def test_exact_differs_from_rounded_only_in_last_place():
     rules = random_rules(8, 200, seed=0)
-    exact = fr.input_redundancy_batch(rules, norm=False, exact=True)
+    exact = fr.input_redundancy_batch(rules, norm=False, exact_sum=True)
     rounded = fr.input_redundancy_batch(rules, norm=False)
     differ = exact != rounded
-    assert differ.any()  # the reason exact=True exists
+    assert differ.any()  # the reason exact_sum=True exists
     assert (np.abs(exact - rounded) <= np.spacing(exact))[differ].all()
 
 
@@ -246,11 +246,11 @@ def test_boolean_node_mean(k):
         exact = reference_exact(rule)
         assert node.input_redundancy(norm=False) == reference_rounded(rule)
         assert node.input_redundancy(norm=True) == reference_rounded(rule) / k
-        assert node.input_redundancy(norm=False, exact=True) == float(exact)
-        assert node.input_redundancy(norm=True, exact=True) == float(exact / k)
+        assert node.input_redundancy(norm=False, exact_sum=True) == float(exact)
+        assert node.input_redundancy(norm=True, exact_sum=True) == float(exact / k)
         assert node.effective_connectivity(norm=False) == k - reference_rounded(rule)
-        assert node.effective_connectivity(norm=False, exact=True) == float(k - exact)
-        assert node.effective_connectivity(norm=True, exact=True) == float((k - exact) / k)
+        assert node.effective_connectivity(norm=False, exact_sum=True) == float(k - exact)
+        assert node.effective_connectivity(norm=True, exact_sum=True) == float((k - exact) / k)
         assert node._prime_implicants is None  # the fast path lists no prime implicants
 
 
@@ -262,9 +262,9 @@ def test_boolean_node_min_max(k):
             old = reference_rounded(rule, operator)
             assert node.input_redundancy(operator=operator, norm=False) == old
             assert node.input_redundancy(operator=operator, norm=True) == old / k
-            assert node.input_redundancy(operator=operator, norm=False, exact=True) == old
+            assert node.input_redundancy(operator=operator, norm=False, exact_sum=True) == old
             assert node.effective_connectivity(operator=operator, norm=False) == k - old
-            assert node.effective_connectivity(operator=operator, norm=True, exact=True) == (k - old) / k
+            assert node.effective_connectivity(operator=operator, norm=True, exact_sum=True) == (k - old) / k
         assert node._prime_implicants is None
 
 
@@ -274,9 +274,9 @@ def test_boolean_node_other_operators_unchanged():
         node = BooleanNode.from_bit_lut(list(rule))
         assert node.input_redundancy(operator=median, norm=False) == reference_rounded(rule, median)
         with pytest.raises(ValueError):
-            node.input_redundancy(operator=median, exact=True)
+            node.input_redundancy(operator=median, exact_sum=True)
         with pytest.raises(ValueError):
-            node.effective_connectivity(operator=median, exact=True)
+            node.effective_connectivity(operator=median, exact_sum=True)
 
 
 def test_boolean_node_prime_implicant_fallback(monkeypatch):
@@ -284,7 +284,7 @@ def test_boolean_node_prime_implicant_fallback(monkeypatch):
     def all_values(node):
         return [
             node.input_redundancy(norm=False),
-            node.input_redundancy(norm=False, exact=True),
+            node.input_redundancy(norm=False, exact_sum=True),
             node.input_redundancy(operator=min, norm=False),
             node.input_redundancy(operator=max, norm=False),
         ]
@@ -317,10 +317,10 @@ from cana.boolean_node import BooleanNode
 import cana.canalization.fast_redundancy as fr
 rules = np.random.default_rng(1).integers(0, 2, size=(30, 2**7))
 print([BooleanNode.from_bit_lut(list(r)).input_redundancy(norm=False) for r in rules])
-print([BooleanNode.from_bit_lut(list(r)).input_redundancy(norm=False, exact=True) for r in rules])
+print([BooleanNode.from_bit_lut(list(r)).input_redundancy(norm=False, exact_sum=True) for r in rules])
 print([BooleanNode.from_bit_lut(list(r)).input_redundancy(operator=max, norm=False) for r in rules])
 print(fr.input_redundancy_batch(rules, norm=False).tolist())
-print(fr.input_redundancy_batch(rules, norm=False, exact=True).tolist())
+print(fr.input_redundancy_batch(rules, norm=False, exact_sum=True).tolist())
 print(fr.input_redundancy_batch(rules, operator=max, norm=False).tolist())
 """
 

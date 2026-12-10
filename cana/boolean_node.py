@@ -767,7 +767,7 @@ class BooleanNode(object):
         n_samples=None,
         rng=None,
         return_mode=False,
-        exact=False,
+        exact_sum=False,
     ):
         r"""The Input Redundancy :math:`k_{r}` is the mean number of unnecessary inputs (or ``#``) in the Prime Implicants Look Up Table (LUT).
         Since there may be more than one redescription schema for each input entry, the input redundancy is bounded by an upper and lower limit.
@@ -795,10 +795,13 @@ class BooleanNode(object):
                 Defaults to ``2**exact_k_max``.
             rng : Optional ``numpy.random.Generator`` for the sampling path.
             return_mode (bool) : If True, return ``(value, \"exact\"|\"sampled\")``.
-            exact (bool) : With ``operator=statistics.mean``, return the float nearest to the
-                exact rational :math:`k_r`. By default each entry's mean is rounded to a float
-                before the sum, which can move the result by a unit in the last place. With
-                ``min`` and ``max`` the value is always exact. Needs ``k <= exact_k_max``.
+            exact_sum (bool) : With ``operator=statistics.mean``, sum the entry means as exact
+                fractions and round once, returning the float nearest to the exact rational
+                :math:`k_r`. By default each entry's mean is rounded to a float before the sum,
+                which can move the result by a unit in the last place (for the k=5 LUT
+                ``01111011010100100111101101101010``, :math:`k_r = 1931/960`: default
+                2.0114583333333336, ``exact_sum=True`` 2.0114583333333331). With ``min`` and
+                ``max`` the value is always exact. Needs ``k <= exact_k_max``.
 
 
         Returns:
@@ -826,14 +829,14 @@ class BooleanNode(object):
             raise AttributeError(
                 'The operator you selected must be a function. Try "min", "statitics.mean", or "max".'
             )
-        if exact and operator not in (mean, min, max):
-            raise ValueError("exact=True needs operator statistics.mean, min or max.")
+        if exact_sum and operator not in (mean, min, max):
+            raise ValueError("exact_sum=True needs operator statistics.mean, min or max.")
 
         if self.k <= exact_k_max:
-            value = self._input_redundancy_full(operator, norm, exact)
+            value = self._input_redundancy_full(operator, norm, exact_sum)
             mode = "exact"
-        elif exact:
-            raise ValueError("exact=True needs k <= exact_k_max (no sampling).")
+        elif exact_sum:
+            raise ValueError("exact_sum=True needs k <= exact_k_max (no sampling).")
         else:
             if n_samples is not None:
                 n = int(n_samples)
@@ -884,11 +887,11 @@ class BooleanNode(object):
         total = np.array([sum(pi.count(redundancy.WILDCARD) for pi in pis) for pis in coverage])
         return count, total
 
-    def _input_redundancy_full(self, operator, norm, exact):
+    def _input_redundancy_full(self, operator, norm, exact_sum):
         """:math:`k_r` over all ``2**k`` entries (the non-sampled path of :meth:`input_redundancy`)."""
-        if operator is mean and (exact or self._use_grid()):
+        if operator is mean and (exact_sum or self._use_grid()):
             count, total = self._input_redundancy_counts()
-            if exact:
+            if exact_sum:
                 numerator, denominator = fast_redundancy._exact_fraction(count, total, self.k)
                 return numerator / (denominator * self.k if norm else denominator)
             k_r = fast_redundancy._finish_rounded(count[None], total[None], self.k)[0]
@@ -990,7 +993,7 @@ class BooleanNode(object):
             return value, mode
         return value
 
-    def effective_connectivity(self, operator=mean, norm=True, exact=False):
+    def effective_connectivity(self, operator=mean, norm=True, exact_sum=False):
         r"""The Effective Connectiviy is the mean number of input nodes needed to determine the transition of the node.
 
         .. math::
@@ -1011,13 +1014,13 @@ class BooleanNode(object):
         See Also:
             :func:`input_redundancy`, :func:`input_symmetry`, :func:`~cana.boolean_network.BooleanNetwork.effective_graph`.
         """
-        if exact and operator is mean:
+        if exact_sum and operator is mean:
             count, total = self._input_redundancy_counts()
             numerator, denominator = fast_redundancy._exact_fraction(count, total, self.k)
             numerator = self.k * denominator - numerator
             return numerator / (denominator * self.k if norm else denominator)
 
-        k_r = self.input_redundancy(operator=operator, norm=False, exact=exact)
+        k_r = self.input_redundancy(operator=operator, norm=False, exact_sum=exact_sum)
         #
         k_e = self.k - k_r
         if norm:

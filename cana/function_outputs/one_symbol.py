@@ -123,7 +123,7 @@ def one_symbol_to_bit_lut(
 def bit_lut_to_one_symbol(bit_lut: BitLut) -> OneSymbolSchemata:
     """Prime implicants of ``bit_lut`` as one-symbol schemata.
 
-    For ``1 <= k <= AUTO_MAX_K`` they are read off the grid of
+    For ``GRID_MIN_K <= k <= AUTO_MAX_K`` (5 to 15) they are read off the grid of
     :mod:`cana.canalization.fast_prime_implicants`; otherwise Quine-McCluskey
     finds them. Both give the same schemata.
     """
@@ -134,7 +134,7 @@ def bit_lut_to_one_symbol(bit_lut: BitLut) -> OneSymbolSchemata:
     from cana.canalization.fast_redundancy import AUTO_MAX_K
 
     k = bit_lut.k
-    if 1 <= k <= AUTO_MAX_K:
+    if fast_prime_implicants.GRID_MIN_K <= k <= AUTO_MAX_K:
         packed = np.frombuffer(bit_lut.to_bytes(), dtype=np.uint8)
         outputs = np.unpackbits(packed, bitorder="little")[: len(bit_lut)]
         return fast_prime_implicants.prime_implicants(outputs)

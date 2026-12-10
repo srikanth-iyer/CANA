@@ -43,6 +43,13 @@ AUTO_MAX_K = 15
 # Memory a batch may use per chunk of rules, in bytes.
 BATCH_MEMORY = 256 * 2**20
 
+# Largest k the grid functions accept, called directly or through BooleanNode. Even one rule
+# needs the whole grid: measured on 2026-12-10, prime implicants alone take about 4.3 bytes
+# per cell, 70 MB at k = 15, 205 MB at k = 16, 1.8 GB at k = 18 and (estimated) 15 GB at
+# k = 20, and the redundancy counts about twice that. 16 stays well inside a laptop's memory;
+# raise it only on a machine that has room.
+MAX_GRID_K = 16
+
 #
 # Grid bookkeeping
 #
@@ -229,6 +236,13 @@ def _as_rules(outputs):
     size = rules.shape[1]
     if size < 2 or size & (size - 1):
         raise ValueError("Each rule must have 2**k outputs with k >= 1, not %d." % size)
+    k = size.bit_length() - 1
+    if k > MAX_GRID_K:
+        raise ValueError(
+            "k=%d is above MAX_GRID_K=%d: the 3**k grid would need about %.1f GB per rule. "
+            "Use BooleanNode (Quine-McCluskey above k=%d) or raise "
+            "cana.canalization.fast_redundancy.MAX_GRID_K." % (k, MAX_GRID_K, 4.3 * 3**k / 1e9, AUTO_MAX_K)
+        )
     if rules.dtype.kind in "US":
         rules = rules.astype(np.int64)
     if ((rules != 0) & (rules != 1)).any():

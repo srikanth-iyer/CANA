@@ -26,6 +26,11 @@ from cana.canalization.fast_redundancy import _as_rules, _prime_words
 _SYMBOLS = np.array([ord("0"), ord("1"), ord("2")], dtype=np.uint32)
 _SCHEMA_CHARS = frozenset("012")
 
+# Smallest k for which bit_lut_to_one_symbol uses the grid. Below it, Quine-McCluskey is
+# faster: the grid costs about 45 us whatever k is, QM 4 us at k = 1 and 46 us at k = 4
+# (random rules; see the vetting benchmark of 2026-12-10).
+GRID_MIN_K = 5
+
 
 def _schemata(cells, k):
     """Grid cells as schema strings of ``0``, ``1`` and ``2`` (``2`` = don't-care), input 0 first."""

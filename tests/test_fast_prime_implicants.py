@@ -185,7 +185,7 @@ def test_grid_used_not_qm(monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("Quine-McCluskey called")
     monkeypatch.setattr(cBCanalization, "find_implicants_qm", refuse)
-    for rule in RULES[::50]:
+    for rule in [r for r in RULES if len(r) >= 2**fpi.GRID_MIN_K][::10]:
         node = BooleanNode.from_bit_lut(rule)
         assert repr(node.pi_coverage()) == repr(qm_coverage(fpi.prime_implicants(rule)))
 
@@ -225,3 +225,26 @@ def test_coverage_like_dict_update():
 def test_coverage_rejects_bad_schemata(cover):
     with pytest.raises(ValueError):
         fpi.pi_coverage(cover, 2)
+
+
+def test_small_k_uses_qm(monkeypatch):
+    """Below GRID_MIN_K Quine-McCluskey is faster, so it is used."""
+    from cana.function_outputs.bit_lut import BitLut
+    from cana.function_outputs.one_symbol import bit_lut_to_one_symbol
+
+    calls = []
+    real = fpi.prime_implicants
+    monkeypatch.setattr(fpi, "prime_implicants", lambda o: calls.append(len(o)) or real(o))
+    for rule in RULES:
+        k = len(rule).bit_length() - 1
+        calls.clear()
+        assert bit_lut_to_one_symbol(BitLut.from_sequence(rule)) == qm_prime_implicants(rule)
+        assert bool(calls) == (fpi.GRID_MIN_K <= k <= fr.AUTO_MAX_K)
+
+
+def test_memory_guard():
+    """Called directly, the grid functions refuse k above MAX_GRID_K before allocating."""
+    big = [0] * 2 ** (fr.MAX_GRID_K + 1)
+    for f in (fpi.prime_implicants, fr.input_redundancy_counts, fr.input_redundancy_batch):
+        with pytest.raises(ValueError, match="MAX_GRID_K"):
+            f(big)

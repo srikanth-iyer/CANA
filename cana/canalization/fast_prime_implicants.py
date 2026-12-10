@@ -9,6 +9,11 @@ Prime implicants of a Boolean rule, read off the grid of
 the LUT, built with integer masks instead of expanded strings
 (:func:`~cana.canalization.cboolean_canalization.return_pi_coverage`).
 
+The grid is the dense bit-slice Quine-McCluskey of DenseQMC :cite:`Udovenko:2023` (C++
+code: https://github.com/hellman/Quine-McCluskey), which traces the idea back to
+:cite:`Scheinman:1962`. The integer-mask coverage is not part of DenseQMC and was written
+for CANA.
+
 Both give the same results as the functions they replace. The coverage is also built in the
 same order: its keys, and the elements of each of its sets, are inserted in the same
 sequence, so iterating over it gives the same order as before. The sets of prime implicants

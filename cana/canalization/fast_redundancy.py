@@ -21,6 +21,12 @@ number of ``#``):
 Sweeps 1 and 2 handle 64 rules per bitwise operation, so batches of rules are much faster
 per rule than single ones.
 
+Sweeps 1 and 2, the dense ``3**k`` table of all schemata filled one input at a time with
+bit-sliced words, are the method of DenseQMC :cite:`Udovenko:2023` (C++ code:
+https://github.com/hellman/Quine-McCluskey), which traces the idea back to
+:cite:`Scheinman:1962`. Sweep 3, the per-entry coverage counts that give :math:`k_r`
+without listing the primes, is not part of DenseQMC and was written for CANA.
+
 For the mean, two roundings are available. The default reproduces the value of the prime-implicant
 computation in :meth:`~cana.boolean_node.BooleanNode.input_redundancy` bit for bit: each
 entry mean is rounded to a float, then the means are summed with :func:`math.fsum`. With
@@ -92,6 +98,8 @@ def _axis_view(grid, k, p):
 def _prime_words(rules, k):
     """Sweeps 1 and 2: which grid cells are prime implicants of each output, bit-packed.
 
+    This is the dense bit-slice Quine-McCluskey of DenseQMC :cite:`Udovenko:2023`.
+
     Args:
         rules (np.ndarray) : ``(n, 2**k)`` uint8 array of 0/1 outputs.
         k (int) : The number of inputs.
@@ -114,6 +122,7 @@ def _prime_words(rules, k):
     ones = np.ascontiguousarray(ones.T).view(word)  # (2**k, words)
 
     # 1. Implicants of the 0-set (index 0) and of the 1-set (index 1), filled axis by axis.
+    # (DenseQMC's MergeAll, Udovenko 2023.)
     implicant = np.zeros((2, 3**k, words), dtype=word)
     implicant[0, entry_index] = ~ones
     implicant[1, entry_index] = ones
@@ -122,6 +131,7 @@ def _prime_words(rules, k):
         np.bitwise_and(v[:, 0], v[:, 1], out=v[:, 2])
 
     # 2. Primes: implicants whose parents with one more # are not implicants.
+    # (Same result as DenseQMC's ReduceAll, Udovenko 2023, computed from the final pass-1 grid.)
     extendable = np.zeros_like(implicant)
     for p in range(k):
         v, e = _axis_view(implicant, k, p), _axis_view(extendable, k, p)
@@ -154,6 +164,7 @@ def _counts_one_chunk(rules, k):
     is_prime = _primes(rules, k)
 
     # 3. Coverage: push (1, number of #) of each prime down every # axis.
+    # (Not in DenseQMC; written for CANA.)
     coverage = np.empty((2, 3**k, rules.shape[0]), dtype=_counter_dtype(k))
     coverage[0] = is_prime
     np.multiply(is_prime, n_wildcards[:, None], out=coverage[1])
@@ -176,6 +187,7 @@ def _extremes_one_chunk(rules, k, largest):
 
     # 3. Coverage: push the number of # of each prime down every # axis, keeping the
     # smallest (largest). Non-prime cells start above (below) any number of #.
+    # (Not in DenseQMC; written for CANA.)
     empty = np.uint8(0 if largest else 255)
     value = np.where(is_prime, n_wildcards[:, None], empty)
     del is_prime

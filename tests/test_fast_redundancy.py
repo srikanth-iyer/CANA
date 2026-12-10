@@ -265,3 +265,10 @@ def test_same_values_under_any_hash_seed():
     assert eval(lines[0]) == [reference_rounded(r) for r in rules]
     assert eval(lines[1]) == [float(reference_exact(r)) for r in rules]
     assert eval(lines[2]) == [reference_rounded(r, max) for r in rules]
+
+
+def test_large_k_refused_without_flag():
+    rule = np.zeros(2**16, dtype=np.uint8)  # k = 16; refused before any grid is built
+    for function in (fr.input_redundancy_counts, fr.input_redundancy_batch):
+        with pytest.raises(ValueError, match="allow_large_k"):
+            function(rule)

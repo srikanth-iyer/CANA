@@ -25,7 +25,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from cana.canalization.fast_redundancy import _as_rules, _prime_words
+from cana.canalization.fast_redundancy import _as_rules, _primes
 
 # Unicode code points of the schema symbols for grid digits 0, 1 and 2.
 _SYMBOLS = np.array([ord("0"), ord("1"), ord("2")], dtype=np.uint32)
@@ -45,26 +45,33 @@ def _schemata(cells, k):
     return _SYMBOLS[digits].view("U%d" % k).ravel().tolist()
 
 
-def prime_implicants(outputs):
+def prime_implicants(outputs, allow_large_k=False):
     """Prime implicants of each output value of a rule.
 
     Args:
         outputs (array_like) : The ``2**k`` outputs, 0 or 1, entry ``i`` being the output for
             the input state whose binary expansion (input 0 most significant) is ``i``.
+        allow_large_k (bool) : Run even when ``k > AUTO_MAX_K``; otherwise raise ``ValueError``,
+            since the ``3**k`` grid needs gigabytes of memory there.
 
     Returns:
         (dict) : For each output value present, in increasing order (0, 1), the set of
             its prime implicants, as schema strings of ``0``, ``1`` and ``2`` (``2`` = don't-care). The same as
             :func:`~cana.canalization.cboolean_canalization.find_implicants_qm` for each value.
     """
-    rules, k = _as_rules(outputs)
+    rules, k = _as_rules(outputs, allow_large_k)
     if len(rules) != 1:
         raise ValueError("outputs must be a single rule.")
-    prime = _prime_words(rules, k)[:, :, 0] & 1  # bit 0: the only rule
-    return {
-        int(value): set(_schemata(np.flatnonzero(prime[value]), k))
-        for value in sorted(set(rules[0].tolist()))
-    }
+    cells = np.flatnonzero(_primes(rules, k)[:, 0])
+    digits = cells[:, None] // 3 ** np.arange(k - 1, -1, -1, dtype=np.int64) % 3
+    # A prime is an implicant of one output only: read it at the lowest state it covers (2 -> 0).
+    lowest = (digits == 1) @ (1 << np.arange(k - 1, -1, -1, dtype=np.int64))
+    values = rules[0][lowest].tolist()
+    schemata = _schemata(cells, k)
+    result = {int(value): set() for value in sorted(set(rules[0].tolist()))}
+    for schema, value in zip(schemata, values):
+        result[value].add(schema)
+    return result
 
 
 # Small cache: at k = 20 one entry is about 80 MB of strings.

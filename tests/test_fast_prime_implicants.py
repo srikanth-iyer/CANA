@@ -243,8 +243,9 @@ def test_small_k_uses_qm(monkeypatch):
 
 
 def test_memory_guard():
-    """Called directly, the grid functions refuse k above MAX_GRID_K before allocating."""
-    big = [0] * 2 ** (fr.MAX_GRID_K + 1)
+    """Called directly, the grid functions refuse k above AUTO_MAX_K unless allow_large_k."""
+    big = [0] * 2 ** (fr.AUTO_MAX_K + 1)
     for f in (fpi.prime_implicants, fr.input_redundancy_counts, fr.input_redundancy_batch):
-        with pytest.raises(ValueError, match="MAX_GRID_K"):
+        with pytest.raises(ValueError, match="allow_large_k"):
             f(big)
+    assert fpi.prime_implicants(big, allow_large_k=True) == {0: {"2" * (fr.AUTO_MAX_K + 1)}}

@@ -49,13 +49,6 @@ AUTO_MAX_K = 15
 # Memory a batch may use per chunk of rules, in bytes.
 BATCH_MEMORY = 256 * 2**20
 
-# Largest k the grid functions accept, called directly or through BooleanNode. Even one rule
-# needs the whole grid: measured on 2026-12-10, prime implicants alone take about 4.3 bytes
-# per cell, 70 MB at k = 15, 205 MB at k = 16, 1.8 GB at k = 18 and (estimated) 15 GB at
-# k = 20, and the redundancy counts about twice that. 16 stays well inside a laptop's memory;
-# raise it only on a machine that has room.
-MAX_GRID_K = 16
-
 #
 # Grid bookkeeping
 #
@@ -95,8 +88,8 @@ def _axis_view(grid, k, p):
 #
 # The three sweeps
 #
-def _prime_words(rules, k):
-    """Sweeps 1 and 2: which grid cells are prime implicants of each output, bit-packed.
+def _primes(rules, k):
+    """Sweeps 1 and 2: which grid cells are prime implicants (of either output).
 
     This is the dense bit-slice Quine-McCluskey of DenseQMC :cite:`Udovenko:2023`.
 
@@ -105,9 +98,7 @@ def _prime_words(rules, k):
         k (int) : The number of inputs.
 
     Returns:
-        (np.ndarray) : ``(2, 3**k, words)`` array. Bit ``r % bits`` of word ``r // bits`` of
-            ``[v, c]`` is set when cell ``c`` is a prime implicant of output ``v`` of rule ``r``,
-            ``bits`` being the size of the words (8 for up to 8 rules, ..., 64).
+        (np.ndarray) : ``(3**k, n)`` uint8 array, 1 where the cell is a prime implicant.
     """
     n = rules.shape[0]
     bits = next(b for b in (8, 16, 32, 64) if n <= b or b == 64)  # word size
@@ -122,7 +113,6 @@ def _prime_words(rules, k):
     ones = np.ascontiguousarray(ones.T).view(word)  # (2**k, words)
 
     # 1. Implicants of the 0-set (index 0) and of the 1-set (index 1), filled axis by axis.
-    # (DenseQMC's MergeAll, Udovenko 2023.)
     implicant = np.zeros((2, 3**k, words), dtype=word)
     implicant[0, entry_index] = ~ones
     implicant[1, entry_index] = ones
@@ -131,7 +121,6 @@ def _prime_words(rules, k):
         np.bitwise_and(v[:, 0], v[:, 1], out=v[:, 2])
 
     # 2. Primes: implicants whose parents with one more # are not implicants.
-    # (Same result as DenseQMC's ReduceAll, Udovenko 2023, computed from the final pass-1 grid.)
     extendable = np.zeros_like(implicant)
     for p in range(k):
         v, e = _axis_view(implicant, k, p), _axis_view(extendable, k, p)
@@ -139,18 +128,10 @@ def _prime_words(rules, k):
         e[:, 1] |= v[:, 2]
     np.invert(extendable, out=extendable)
     implicant &= extendable
-    return implicant
-
-
-def _primes(rules, k):
-    """Which grid cells are prime implicants (of either output).
-
-    Returns:
-        (np.ndarray) : ``(3**k, n)`` uint8 array, 1 where the cell is a prime implicant.
-    """
-    prime = _prime_words(rules, k)
-    prime = prime[0] | prime[1]
-    return np.unpackbits(prime.view(np.uint8), axis=1, count=rules.shape[0], bitorder="little")
+    del extendable
+    prime = implicant[0] | implicant[1]
+    del implicant
+    return np.unpackbits(prime.view(np.uint8), axis=1, count=n, bitorder="little")
 
 
 def _counts_one_chunk(rules, k):
@@ -164,7 +145,6 @@ def _counts_one_chunk(rules, k):
     is_prime = _primes(rules, k)
 
     # 3. Coverage: push (1, number of #) of each prime down every # axis.
-    # (Not in DenseQMC; written for CANA.)
     coverage = np.empty((2, 3**k, rules.shape[0]), dtype=_counter_dtype(k))
     coverage[0] = is_prime
     np.multiply(is_prime, n_wildcards[:, None], out=coverage[1])
@@ -187,7 +167,6 @@ def _extremes_one_chunk(rules, k, largest):
 
     # 3. Coverage: push the number of # of each prime down every # axis, keeping the
     # smallest (largest). Non-prime cells start above (below) any number of #.
-    # (Not in DenseQMC; written for CANA.)
     empty = np.uint8(0 if largest else 255)
     value = np.where(is_prime, n_wildcards[:, None], empty)
     del is_prime
@@ -239,7 +218,7 @@ def _exact_fraction(count, total, k):
 #
 # Public functions
 #
-def _as_rules(outputs):
+def _as_rules(outputs, allow_large_k=False):
     rules = np.asarray(outputs)
     if rules.ndim == 1:
         rules = rules[None, :]
@@ -249,17 +228,19 @@ def _as_rules(outputs):
     if size < 2 or size & (size - 1):
         raise ValueError("Each rule must have 2**k outputs with k >= 1, not %d." % size)
     k = size.bit_length() - 1
-    if k > MAX_GRID_K:
+    if k > AUTO_MAX_K and not allow_large_k:
+        # About 16 bytes per grid cell per rule (counters and flags): ~230 MB at k = 15.
+        gb = 3**k * 16 / 1e9
         raise ValueError(
-            "k=%d is above MAX_GRID_K=%d: the 3**k grid would need about %.1f GB per rule. "
-            "Use BooleanNode (Quine-McCluskey above k=%d) or raise "
-            "cana.canalization.fast_redundancy.MAX_GRID_K." % (k, MAX_GRID_K, 4.3 * 3**k / 1e9, AUTO_MAX_K)
+            "k = %d is above AUTO_MAX_K = %d: the 3**k grid needs about %.1f GB per rule. "
+            "Pass allow_large_k=True to run it anyway, or use BooleanNode.input_redundancy, "
+            "which falls back to the prime implicants or to sampling." % (k, AUTO_MAX_K, gb)
         )
     if rules.dtype.kind in "US":
         rules = rules.astype(np.int64)
     if ((rules != 0) & (rules != 1)).any():
         raise ValueError("Outputs must all be 0 or 1.")
-    return rules.astype(np.uint8), size.bit_length() - 1
+    return rules.astype(np.uint8), k
 
 
 def _in_chunks(function, rules, k):
@@ -282,22 +263,24 @@ def _extremes(rules, k, largest):
     return _in_chunks(lambda r, k: _extremes_one_chunk(r, k, largest), rules, k)
 
 
-def input_redundancy_counts(outputs):
+def input_redundancy_counts(outputs, allow_large_k=False):
     """Number of prime implicants covering each LUT entry, and their total number of ``#``.
 
     Args:
         outputs (array_like) : ``(n, 2**k)`` array of 0/1 outputs, one rule per row, entry
             ``i`` being the output for the input state whose binary expansion (input 0 most
             significant) is ``i``. A single rule may be given as a 1-D array.
+        allow_large_k (bool) : Run even when ``k > AUTO_MAX_K``; otherwise raise
+            ``ValueError``. Memory grows as ``3**k`` (about 0.7 GB per rule at ``k = 16``).
 
     Returns:
         (tuple) : Two ``(n, 2**k)`` integer arrays, the prime counts and the ``#`` totals.
     """
-    rules, k = _as_rules(outputs)
+    rules, k = _as_rules(outputs, allow_large_k)
     return _counts(rules, k)
 
 
-def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False):
+def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False, allow_large_k=False):
     """Input redundancy :math:`k_r` of many rules with the same number of inputs.
 
     Gives the same values as :meth:`~cana.boolean_node.BooleanNode.input_redundancy`.
@@ -312,11 +295,13 @@ def input_redundancy_batch(outputs, operator=mean, norm=True, exact=False):
         exact (bool) : With the mean, return the float nearest to the exact rational
             :math:`k_r`, instead of the value of the prime-implicant computation, which can
             differ in the last digit. With ``min`` and ``max`` the value is always exact.
+        allow_large_k (bool) : Run even when ``k > AUTO_MAX_K``; otherwise raise
+            ``ValueError``. Memory grows as ``3**k`` (about 0.7 GB per rule at ``k = 16``).
 
     Returns:
         (np.ndarray) : The :math:`k_r` values, as float64.
     """
-    rules, k = _as_rules(outputs)
+    rules, k = _as_rules(outputs, allow_large_k)
     if operator is min or operator is max:
         # Whole numbers per entry: the sum and the division by 2**k are exact.
         values = _extremes(rules, k, largest=operator is max)

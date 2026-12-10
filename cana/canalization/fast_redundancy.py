@@ -13,7 +13,7 @@ number of ``#``):
 1. Implicants. A schema with ``#`` at input ``p`` lies inside the 1-set (or the 0-set)
    exactly when both of its halves (``0`` at ``p`` and ``1`` at ``p``) do.
 2. Primes. An implicant is prime when no schema with one more ``#`` is an implicant of the
-   same output.
+   same output; otherwise it is a redundant (non-prime) implicant, the term of DenseQMC.
 3. Coverage. Every prime carries the pair (1, its number of ``#``) down each ``#`` axis into
    both halves, so each LUT entry ends up with the sum over the primes covering it.
 
@@ -120,15 +120,16 @@ def _primes(rules, k):
         v = _axis_view(implicant, k, p)
         np.bitwise_and(v[:, 0], v[:, 1], out=v[:, 2])
 
-    # 2. Primes: implicants whose parents with one more # are not implicants.
-    extendable = np.zeros_like(implicant)
+    # 2. Primes. Both halves of an implicant with # at p are redundant (non-prime)
+    # implicants: they lie inside it. Primes are the implicants never marked so.
+    non_prime = np.zeros_like(implicant)
     for p in range(k):
-        v, e = _axis_view(implicant, k, p), _axis_view(extendable, k, p)
+        v, e = _axis_view(implicant, k, p), _axis_view(non_prime, k, p)
         e[:, 0] |= v[:, 2]
         e[:, 1] |= v[:, 2]
-    np.invert(extendable, out=extendable)
-    implicant &= extendable
-    del extendable
+    np.invert(non_prime, out=non_prime)  # in place, now "may be prime"
+    implicant &= non_prime
+    del non_prime
     prime = implicant[0] | implicant[1]
     del implicant
     return np.unpackbits(prime.view(np.uint8), axis=1, count=n, bitorder="little")

@@ -109,7 +109,7 @@ Master
 - High-`k` support: dense-LUT / coverage guardrails; sampled redundancy, activities, sensitivity, and bias
 - Expression → primes (Quine–McCluskey, PySAT Primer-B / unate shortcuts)
 - Fixed canalizing map (CM/DCM): LUT roundtrip, canonical builder with simplification, topology-based evaluation, and visualization
-- `BooleanNode.input_redundancy` (mean, min, max) and `effective_connectivity` computed without listing prime implicants, in the new `cana.canalization.fast_redundancy` module; values unchanged. New `exact=True` returns the correctly rounded exact mean, and `input_redundancy_batch` computes many rules at once
+- `BooleanNode.input_redundancy` (mean, min, max) and `effective_connectivity` computed without listing prime implicants, in the new `cana.canalization.fast_redundancy` module; values unchanged. New `exact=True` returns the correctly rounded exact mean, and `input_redundancy_batch` computes many rules at once. The prime-implicant grid follows DenseQMC (Udovenko 2023, [arXiv:2302.10083](https://arxiv.org/abs/2302.10083))
 - Schemata order and k_r/k_s values are now identical across processes (prime implicants sorted, sums use `math.fsum`); last digits of some k_r/k_s means change accordingly
 - Fixed `input_symmetry_mean` failing on a fresh node
 - Added calculation of distinct and raw symmetry

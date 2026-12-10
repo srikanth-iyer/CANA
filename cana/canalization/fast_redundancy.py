@@ -21,6 +21,12 @@ number of ``#``):
 Sweeps 1 and 2 handle 64 rules per bitwise operation, so batches of rules are much faster
 per rule than single ones.
 
+Sweeps 1 and 2, the dense ``3**k`` table of all schemata filled one input at a time with
+bit-sliced words, are the method of DenseQMC :cite:`Udovenko:2023` (C++ code:
+https://github.com/hellman/Quine-McCluskey), which traces the idea back to
+:cite:`Scheinman:1962`. Sweep 3, the per-entry coverage counts that give :math:`k_r`
+without listing the primes, is not part of DenseQMC and was written for CANA.
+
 For the mean, two roundings are available. The default reproduces the value of the prime-implicant
 computation in :meth:`~cana.boolean_node.BooleanNode.input_redundancy` bit for bit: each
 entry mean is rounded to a float, then the means are summed with :func:`math.fsum`. With
@@ -84,6 +90,8 @@ def _axis_view(grid, k, p):
 #
 def _primes(rules, k):
     """Sweeps 1 and 2: which grid cells are prime implicants (of either output).
+
+    This is the dense bit-slice Quine-McCluskey of DenseQMC :cite:`Udovenko:2023`.
 
     Args:
         rules (np.ndarray) : ``(n, 2**k)`` uint8 array of 0/1 outputs.

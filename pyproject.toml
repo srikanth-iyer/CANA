@@ -32,7 +32,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.10,<3.15"
 
 dependencies = [
     "numpy",
@@ -40,12 +40,18 @@ dependencies = [
     "networkx",
     "pandas",
     "matplotlib",
-    "schematodes>=1.0.0",
+    "schematodes>=1.0.2",
+    "python-sat",
 ]
 
 [project.optional-dependencies]
 test = [
     "pytest",
+]
+docs = [
+    "sphinx",
+    "sphinxcontrib-bibtex",
+    "sphinx-rtd-theme",
 ]
 
 [project.urls]
@@ -61,6 +67,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools_scm]
 
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "pp* *-musllinux_* cp31?t-*"
+
 [tool.setuptools]
 ext-modules = [
     {name = "cana.cutils", sources = ["cana/cutils.c"]},
@@ -72,10 +82,17 @@ include = ["cana*"]
 
 [tool.setuptools.package-data]
 "cana.datasets" = [
-    "*.txt",
+    "*.cnet",
+    "*.booleannet.txt",
     "bns/*.cnet",
-    "cell_collective/*.txt",
+    "cell_collective/*.cnet",
 ]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 pythonpath = [".", "tests/", "tests/helpers/"]
+
+[tool.coverage.run]
+omit = [
+    "tests/*"
+]

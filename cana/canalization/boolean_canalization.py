@@ -147,7 +147,7 @@ def _adjacent(imp1, imp2):
     return "".join(match)
 
 
-def __pi_covers(implicant, input, symbol=["2", "#", 2]):
+def __pi_covers(implicant, input, symbol=["2", 2]):
     """Determines if a minterm is covered by a specific implicant.
 
     Args:
@@ -171,7 +171,7 @@ def computes_pi_coverage(k, outputs, prime_implicants):
 
     Args:
         k (int): the number of inputs.
-        outpus (list): the list of transition outputs.
+        outpus (list): the list of outputs.
         prime_implicants (tuple): a tuple containing a list negative and positive prime implicants. This is returned by `find_implicants_qm`.
 
     Returns:
@@ -552,7 +552,7 @@ def computes_ts_coverage(k, outputs, two_symbols):
 
     Args:
         k (int): the number of inputs.
-        outpus (list): the list of transition outputs.
+        outpus (list): the list of outputs.
         two_symbols (list): The final list of Two Symbol permutable schematas. This is returned by `find_two_symbols`.
 
     Returns:

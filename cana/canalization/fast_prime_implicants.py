@@ -11,7 +11,10 @@ the LUT, built with integer masks instead of expanded strings
 
 Both give the same results as the functions they replace. The coverage is also built in the
 same order: its keys, and the elements of each of its sets, are inserted in the same
-sequence, so iterating over it gives the same order as before.
+sequence, so iterating over it gives the same order as before. The sets of prime implicants
+have the same elements as Quine-McCluskey's, but are filled in a different order, so
+iterating over one of them directly can give another order (as Quine-McCluskey's own order
+already varies with ``PYTHONHASHSEED``); everything in CANA that depends on order sorts them.
 """
 from functools import lru_cache
 
@@ -21,6 +24,7 @@ from cana.canalization.fast_redundancy import _as_rules, _prime_words
 
 # Unicode code points of the schema symbols for grid digits 0, 1 and 2.
 _SYMBOLS = np.array([ord("0"), ord("1"), ord("2")], dtype=np.uint32)
+_SCHEMA_CHARS = frozenset("012")
 
 
 def _schemata(cells, k):
@@ -53,7 +57,8 @@ def prime_implicants(outputs):
     }
 
 
-@lru_cache(maxsize=None)
+# Small cache: at k = 20 one entry is about 80 MB of strings.
+@lru_cache(maxsize=4)
 def _binstates(k):
     return tuple(format(i, "0%db" % k) for i in range(2**k))
 
@@ -65,7 +70,8 @@ def pi_coverage(prime_implicants, k):
     :func:`~cana.canalization.cboolean_canalization.return_pi_coverage` of each set of
     ``prime_implicants`` in turn, built in the same order: prime implicants sorted, and the
     input states of each in increasing order. Only input states covered by some prime
-    implicant are keys.
+    implicant are keys. As with ``dict.update``, if schemata of two outputs cover the same
+    input state (an inconsistent cover), the later output's set replaces the earlier one.
 
     Args:
         prime_implicants (dict) : Sets of prime implicants, as returned by
@@ -74,21 +80,28 @@ def pi_coverage(prime_implicants, k):
 
     Returns:
         (dict) : Input state (string of ``0`` and ``1``) to set of prime implicants.
+
+    Raises:
+        ValueError : If a schema is not a string of length ``k`` over ``0``, ``1``, ``2``.
     """
     binstates = _binstates(k)
     coverage = dict()
     for piset in prime_implicants.values():
+        part = dict()  # one output's coverage, merged like dict.update
         for pi in sorted(piset):
+            if not isinstance(pi, str) or len(pi) != k or not _SCHEMA_CHARS.issuperset(pi):
+                raise ValueError("Schema %r is not a string of length k=%d over 0, 1, 2." % (pi, k))
             value = int(pi.replace("2", "0"), 2)
             wildcards = int(pi.replace("1", "0").replace("2", "1"), 2)
             subset = 0
             while True:  # every subset of the wildcard bits, in increasing order
                 binstate = binstates[value | subset]
-                pis = coverage.get(binstate)
+                pis = part.get(binstate)
                 if pis is None:
-                    pis = coverage[binstate] = set()
+                    pis = part[binstate] = set()
                 pis.add(pi)
                 subset = (subset - wildcards) & wildcards
                 if subset == 0:
                     break
+        coverage.update(part)
     return coverage

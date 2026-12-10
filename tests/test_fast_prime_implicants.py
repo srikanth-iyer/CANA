@@ -176,3 +176,52 @@ def test_measures_identical_under_any_hash_seed():
     new_hashes, old_hashes = zip(*runs)
     for i, j in itertools.combinations(range(len(runs)), 2):
         assert (new_hashes[i] == new_hashes[j]) == (old_hashes[i] == old_hashes[j])
+
+
+#
+# Review follow-ups: the grid is really used, the k = 15 / 16 switch, odd covers
+#
+def test_grid_used_not_qm(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("Quine-McCluskey called")
+    monkeypatch.setattr(cBCanalization, "find_implicants_qm", refuse)
+    for rule in RULES[::50]:
+        node = BooleanNode.from_bit_lut(rule)
+        assert repr(node.pi_coverage()) == repr(qm_coverage(fpi.prime_implicants(rule)))
+
+
+def test_boundary_k15_grid_k16_qm(monkeypatch):
+    """k = 15 uses the grid (checked against the known primes); k = 16 goes to Quine-McCluskey
+    (stubbed: on this function it takes minutes). k = 15 against QM itself is in vetting/."""
+    from cana.function_outputs.bit_lut import BitLut
+    from cana.function_outputs.one_symbol import bit_lut_to_one_symbol
+
+    calls, qm_calls = [], []
+    real = fpi.prime_implicants
+    monkeypatch.setattr(fpi, "prime_implicants", lambda o: calls.append(len(o)) or real(o))
+    monkeypatch.setattr(cBCanalization, "find_implicants_qm",
+                        lambda input_binstates, verbose=False: qm_calls.append(1) or set())
+    for k in (15, 16):
+        # input 0 or input 1
+        lut = [int(bool(i >> (k - 1) & 1 or i >> (k - 2) & 1)) for i in range(2**k)]
+        calls.clear(), qm_calls.clear()
+        got = bit_lut_to_one_symbol(BitLut.from_sequence(lut))
+        if k == 15:
+            assert calls and not qm_calls
+            assert got == {0: {"00" + "2" * (k - 2)}, 1: {"1" + "2" * (k - 1), "21" + "2" * (k - 2)}}
+        else:
+            assert qm_calls and not calls
+
+
+def test_coverage_like_dict_update():
+    """An inconsistent cover (both outputs cover a state): the later output replaces, as
+    upstream's dict.update of return_pi_coverage does."""
+    cover = {0: {"02"}, 1: {"12", "21"}}
+    assert repr(fpi.pi_coverage(cover, 2)) == repr(qm_coverage(cover))
+
+
+@pytest.mark.parametrize("cover", [{0: {"0"}, 1: {"1"}}, {0: {"022"}}, {0: {"0#"}, 1: {"1#"}},
+                                   {0: {("0", "2")}}, {0: {"0 "}}])
+def test_coverage_rejects_bad_schemata(cover):
+    with pytest.raises(ValueError):
+        fpi.pi_coverage(cover, 2)

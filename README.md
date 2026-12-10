@@ -109,7 +109,7 @@ Master
 - High-`k` support: dense-LUT / coverage guardrails; sampled redundancy, activities, sensitivity, and bias
 - Expression → primes (Quine–McCluskey, PySAT Primer-B / unate shortcuts)
 - Fixed canalizing map (CM/DCM): LUT roundtrip, canonical builder with simplification, topology-based evaluation, and visualization
-- Prime implicants of 0/1 LUTs with k <= 15, and their coverage, found on a grid of all 3^k schemata in the new `cana.canalization.fast_prime_implicants` module instead of Quine-McCluskey; same prime implicants and same coverage order, 2x to 5x faster at k = 6 to 10
+- Prime implicants of 0/1 LUTs with 1 <= k <= 15 found on a grid of all 3^k schemata (new `cana.canalization.fast_prime_implicants`) instead of Quine-McCluskey, same sets; `BooleanNode.pi_coverage` built with integer masks for every k >= 1, same dict in the same order
 - Schemata order and k_r/k_s values are now identical across processes (prime implicants sorted, sums use `math.fsum`); last digits of some k_r/k_s means change accordingly
 - Fixed `input_symmetry_mean` failing on a fresh node
 - Added calculation of distinct and raw symmetry

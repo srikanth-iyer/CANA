@@ -27,6 +27,7 @@ import pandas as pd
 
 import cana.canalization.boolean_canalization as BCanalization
 import cana.canalization.cboolean_canalization as cBCanalization
+import cana.canalization.fast_redundancy as fast_redundancy
 from cana.canalization.canalizing_map import build_canalizing_map
 import cana.function_properties.bias as bias
 import cana.function_properties.redundancy as redundancy
@@ -766,6 +767,7 @@ class BooleanNode(object):
         n_samples=None,
         rng=None,
         return_mode=False,
+        exact=False,
     ):
         r"""The Input Redundancy :math:`k_{r}` is the mean number of unnecessary inputs (or ``#``) in the Prime Implicants Look Up Table (LUT).
         Since there may be more than one redescription schema for each input entry, the input redundancy is bounded by an upper and lower limit.
@@ -793,6 +795,10 @@ class BooleanNode(object):
                 Defaults to ``2**exact_k_max``.
             rng : Optional ``numpy.random.Generator`` for the sampling path.
             return_mode (bool) : If True, return ``(value, \"exact\"|\"sampled\")``.
+            exact (bool) : With ``operator=statistics.mean``, return the float nearest to the
+                exact rational :math:`k_r`. By default each entry's mean is rounded to a float
+                before the sum, which can move the result by a unit in the last place. With
+                ``min`` and ``max`` the value is always exact. Needs ``k <= exact_k_max``.
 
 
         Returns:
@@ -807,6 +813,11 @@ class BooleanNode(object):
             Automatic sampling (``k > exact_k_max`` with ``exact_k_max >= 0``)
             emits a :class:`UserWarning`.
 
+            With ``statistics.mean``, ``min`` or ``max`` and at most
+            :data:`~cana.canalization.fast_redundancy.AUTO_MAX_K` inputs, the full (not sampled)
+            value is computed without listing the prime implicants, by
+            :mod:`cana.canalization.fast_redundancy`. The result is the same, bit for bit.
+
         See also:
             :func:`effective_connectivity`, :func:`input_symmetry`, :func:`edge_redundancy`,
             :func:`cana.function_properties.redundancy.input_redundancy`.
@@ -815,12 +826,14 @@ class BooleanNode(object):
             raise AttributeError(
                 'The operator you selected must be a function. Try "min", "statitics.mean", or "max".'
             )
+        if exact and operator not in (mean, min, max):
+            raise ValueError("exact=True needs operator statistics.mean, min or max.")
 
         if self.k <= exact_k_max:
-            value = redundancy.input_redundancy_from_coverage(
-                self.pi_coverage(), self.k, operator=operator, norm=norm
-            )
+            value = self._input_redundancy_full(operator, norm, exact)
             mode = "exact"
+        elif exact:
+            raise ValueError("exact=True needs k <= exact_k_max (no sampling).")
         else:
             if n_samples is not None:
                 n = int(n_samples)
@@ -851,6 +864,42 @@ class BooleanNode(object):
         if return_mode:
             return value, mode
         return value
+
+    def _use_grid(self):
+        """Whether the grid of :mod:`cana.canalization.fast_redundancy` is used rather than
+        the prime implicants: for 1 <= k <= AUTO_MAX_K."""
+        return 1 <= self.k <= fast_redundancy.AUTO_MAX_K
+
+    def _lut_array(self):
+        return np.array(self.function.get_bit_lut().to_list(), dtype=np.uint8)
+
+    def _input_redundancy_counts(self):
+        """For each LUT entry, the number of prime implicants covering it and their total number
+        of ``#``."""
+        if self._use_grid():
+            count, total = fast_redundancy._counts(self._lut_array()[None], self.k)
+            return count[0], total[0]
+        coverage = self.pi_coverage().values()
+        count = np.array([len(pis) for pis in coverage])
+        total = np.array([sum(pi.count(redundancy.WILDCARD) for pi in pis) for pis in coverage])
+        return count, total
+
+    def _input_redundancy_full(self, operator, norm, exact):
+        """:math:`k_r` over all ``2**k`` entries (the non-sampled path of :meth:`input_redundancy`)."""
+        if operator is mean and (exact or self._use_grid()):
+            count, total = self._input_redundancy_counts()
+            if exact:
+                numerator, denominator = fast_redundancy._exact_fraction(count, total, self.k)
+                return numerator / (denominator * self.k if norm else denominator)
+            k_r = fast_redundancy._finish_rounded(count[None], total[None], self.k)[0]
+            return k_r / self.k if norm else k_r
+        if (operator is min or operator is max) and self._use_grid():
+            values = fast_redundancy._extremes(self._lut_array()[None], self.k, largest=operator is max)
+            k_r = math.fsum(values[0].tolist()) / 2**self.k
+            return k_r / self.k if norm else k_r
+        return redundancy.input_redundancy_from_coverage(
+            self.pi_coverage(), self.k, operator=operator, norm=norm
+        )
 
     def edge_redundancy(
         self,
@@ -941,7 +990,7 @@ class BooleanNode(object):
             return value, mode
         return value
 
-    def effective_connectivity(self, operator=mean, norm=True):
+    def effective_connectivity(self, operator=mean, norm=True, exact=False):
         r"""The Effective Connectiviy is the mean number of input nodes needed to determine the transition of the node.
 
         .. math::
@@ -962,7 +1011,13 @@ class BooleanNode(object):
         See Also:
             :func:`input_redundancy`, :func:`input_symmetry`, :func:`~cana.boolean_network.BooleanNetwork.effective_graph`.
         """
-        k_r = self.input_redundancy(operator=operator, norm=False)
+        if exact and operator is mean:
+            count, total = self._input_redundancy_counts()
+            numerator, denominator = fast_redundancy._exact_fraction(count, total, self.k)
+            numerator = self.k * denominator - numerator
+            return numerator / (denominator * self.k if norm else denominator)
+
+        k_r = self.input_redundancy(operator=operator, norm=False, exact=exact)
         #
         k_e = self.k - k_r
         if norm:
